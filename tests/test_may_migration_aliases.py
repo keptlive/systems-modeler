@@ -49,7 +49,7 @@ def test_absent_and_incompatible_canonical_fail_clearly(monkeypatch):
         else:m.stocks.append(m.stocks[0].model_copy(deep=True))
         response=setup(monkeypatch,{CANONICAL:m}).get('/api/models/may-logistic-chaos')
         assert response.status_code==409 and 'contract changed' in response.json()['detail']
-def test_actual_old_url_load_and_save_creates_new_never_overwrites(monkeypatch):
+def test_actual_old_url_load_and_save_stays_in_the_browser(monkeypatch):
     node=shutil.which('node') or shutil.which('nodejs')
     if not node:pytest.skip('Node needed for actual browser load/save method checks')
     m=canonical();before=m.model_dump(mode='json')
@@ -61,13 +61,12 @@ global.document={getElementById:id=>{if(!elements.has(id))elements.set(id,{value
 global.window={location:{search:'?model=may-logistic-chaos'},addEventListener(){}};
 global.Canvas={init(){},render(){},fitToModel(){}};
 global.LLMInterface={init(){}};global.Simulation={init(){},clear(){}};
-global.UserModels={get:id=>saved.get(id),save:m=>saved.set(m.id,m),populateDropdown(){}};
+global.UserModels={get:id=>saved.get(id),save:m=>{const kept={...m,id:m.id||'user-new-copy'};saved.set(kept.id,kept);return kept;},populateDropdown(){}};
 let load;global.setTimeout=fn=>{load=fn();return 0;};
 global.fetch=async(url,opt)=>{
  calls.push({url,opt});
- if(!opt)return {ok:true,json:async()=>PAYLOAD,headers:new Headers({'X-Model-Migration':NOTICE})};
- assert.equal(opt.method,'POST');assert.equal(url,'/api/models');
- return {ok:true,json:async()=>({id:'user-new-copy'})};
+ assert.equal(opt,undefined,'Saving must not write to the server');
+ return {ok:true,json:async()=>PAYLOAD,headers:new Headers({'X-Model-Migration':NOTICE})};
 };
 const app=vm.runInThisContext(SOURCE+';App');
 for(const n of ['checkMobile','bindEvents','initSimSettings','generateMissingConnectors','updatePropertiesPanel'])app[n]=()=>{};
@@ -77,34 +76,16 @@ app.showToast=message=>notices.push(message);
  assert.equal(calls[0].url,'/api/models/may-logistic-chaos');
  assert.equal(app.model.id,PAYLOAD.id);assert(notices.includes(NOTICE));
  assert.equal(saved.size,0);assert.equal(calls.length,1);
- await app.saveModel();assert.equal(calls.length,2);assert.equal(calls[1].opt.method,'POST');
- const body=JSON.parse(calls[1].opt.body);assert(!Object.hasOwn(body,'id'));
- assert.equal(body.variables.find(v=>v.name==='r').equation,'3.7');
+ await app.saveModel();assert.equal(calls.length,1);
  assert.equal(app.model.id,'user-new-copy');assert.equal(saved.size,1);
- assert(!calls.some(c=>c.opt?.method==='PUT'));
+ assert.equal(saved.get('user-new-copy').variables.find(v=>v.name==='r').equation,'3.7');
  const oldLocal={...PAYLOAD,id:'may-logistic-chaos',name:'Existing local private copy'};
  saved.set(oldLocal.id,oldLocal);const beforeCalls=calls.length;
  await app.loadModel(oldLocal.id);
  assert.equal(calls.length,beforeCalls);assert.equal(app.model,oldLocal);
- const fallback=[];
- global.fetch=async(url,opt)=>{
-  fallback.push({url,opt});
-  if(opt.method==='PUT')return {ok:false,status:404};
-  assert.equal(url,'/api/models');assert.equal(opt.method,'POST');
-  return {ok:true,json:async()=>({id:'user-local-preserved'})};
- };
- await app.saveModel();
- assert.deepEqual(fallback.map(c=>c.opt.method),['PUT','POST']);
- assert.equal(app.model.id,'user-local-preserved');
- assert.equal(JSON.parse(fallback[1].opt.body).name,'Existing local private copy');
- // Existing server/private old IDs still update normally, never POST.
- const realOld={...PAYLOAD,id:'may-ecological-chaos-eco'};saved.set(realOld.id,realOld);
- await app.loadModel(realOld.id);fallback.length=0;
- global.fetch=async(url,opt)=>{fallback.push({url,opt});return {ok:true,status:200,json:async()=>({id:realOld.id})};};
- await app.saveModel();assert.deepEqual(fallback.map(c=>c.opt.method),['PUT']);
- // A server error is not permission to create a duplicate.
- fallback.length=0;global.fetch=async(url,opt)=>{fallback.push({url,opt});return {ok:false,status:500};};
- await app.saveModel();assert.deepEqual(fallback.map(c=>c.opt.method),['PUT']);
+ app.model.name='Renamed';await app.saveModel();
+ assert.equal(calls.length,beforeCalls);assert.equal(app.model.id,'may-logistic-chaos');
+ assert.equal(saved.get('may-logistic-chaos').name,'Renamed');assert.equal(saved.size,2);
  console.log('Actual old URL load and separate Save passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """

@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from fastapi import FastAPI
 from app.api import models, simulate, llm
 from app.storage import models as model_storage
+from tests.library_auth import AUTH, TOKEN
 
 
 @contextmanager
@@ -31,7 +32,8 @@ def isolated_client():
     application.include_router(llm.router, prefix="/api/llm")
     with TemporaryDirectory(prefix="systems-modeler-api-test-") as directory:
         with patch.object(model_storage, "MODELS_DIR", directory):
-            with TestClient(application) as temporary_client:
+            os.environ.setdefault("SYSTEMS_MODELER_WRITE_TOKEN", TOKEN)
+            with TestClient(application, headers=AUTH) as temporary_client:
                 yield temporary_client
 
 

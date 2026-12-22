@@ -795,59 +795,12 @@ const App = {
      */
     async saveModel() {
         try {
-            const data = {
-                name: this.model.name,
-                description: this.model.description,
-                source: this.model.source || null,
-                reference: this.model.reference || null,
-                category: this.model.category || null,
-                stocks: this.model.stocks,
-                flows: this.model.flows,
-                variables: this.model.variables,
-                connectors: this.model.connectors,
-                tables: this.model.tables || [],
-                dimensions: this.model.dimensions || [],
-                modules: this.model.modules || [],
-                module_definitions: this.model.module_definitions || {},
-                source_document: this.model.source_document || null,
-                time_settings: this.model.time_settings
-            };
-
-            let response;
-            if (this.model.id && UserModels.get(this.model.id)) {
-                // Update existing
-                response = await fetch(`/api/models/${this.model.id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-                // Preserve a locally saved retired May copy when its server ID is gone.
-                // Only an explicit Save and a definite missing-ID response create a copy.
-                if (response.status === 404 &&
-                    ["may-logistic-chaos", "may-ecological-chaos-eco"].includes(this.model.id)) {
-                    response = await fetch('/api/models', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(data)
-                    });
-                }
-            } else {
-                // Create new
-                response = await fetch('/api/models', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(data)
-                });
-            }
-
-            if (!response.ok) throw new Error('Save failed');
-
-            const saved = await response.json();
-            this.model.id = saved.id;
-            // Also save to localStorage
-            UserModels.save({...this.model, id: saved.id});
+            // Saved models stay in this browser. An edited library model becomes a new copy.
+            const own = this.model.id && UserModels.get(this.model.id);
+            this.model.id = UserModels.save({...this.model, id: own ? this.model.id : null}).id;
             UserModels.populateDropdown();
-            this.showToast('Model saved!');
+            document.getElementById('model-select').value = this.model.id;
+            this.showToast('Saved in this browser. Use Export to keep a file.');
         } catch (error) {
             console.error('Save error:', error);
             this.showToast('Failed to save: ' + error.message, 'error');
@@ -891,7 +844,7 @@ const App = {
                 model = idOrModel;
             }
             // Check UserModels (localStorage) first  
-            else if (typeof idOrModel === "string" && (idOrModel.startsWith("user-") ||
+            else if (typeof idOrModel === "string" && (idOrModel.startsWith("user-") || UserModels.get(idOrModel)?.complete ||
                 (["may-logistic-chaos", "may-ecological-chaos-eco"].includes(idOrModel) && UserModels.get(idOrModel)))) {
                 model = UserModels.get(idOrModel);
                 if (!model) throw new Error("Model not found in saved models");
@@ -899,10 +852,17 @@ const App = {
             // Fall back to API for library models
             else {
                 const response = await fetch(`/api/models/${idOrModel}`);
-                if (!response.ok) throw new Error("Load failed");
-                model = await response.json();
-                const migrationNotice = response.headers.get('X-Model-Migration');
-                if (migrationNotice) this.showToast(migrationNotice);
+                if (response.ok) {
+                    model = await response.json();
+                    const migrationNotice = response.headers.get('X-Model-Migration');
+                    if (migrationNotice) this.showToast(migrationNotice);
+                } else {
+                    // Only when the server says the model is gone. An error must not open an older
+                    // browser copy, which may lack modules, dimensions and macros.
+                    model = response.status === 404 && UserModels.get(idOrModel);
+                    if (!model) throw new Error(response.status === 404 ? "Model not found" : "The server did not answer. Try again shortly.");
+                    this.showToast("Opened the older copy in this browser. Check any modules, dimensions and macros before saving.", "error");
+                }
             }
             
             this.model = model;

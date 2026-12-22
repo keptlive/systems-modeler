@@ -3,9 +3,10 @@ API endpoints for LLM observability/transparency.
 """
 import os
 import json
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+from app.write_guard import require_operator
 from app.llm.prompts import SYSTEM_PROMPT_GENERATE, SYSTEM_PROMPT_MODIFY
 
 router = APIRouter()
@@ -62,7 +63,7 @@ async def get_all_prompts():
 async def get_custom_instructions():
     return load_custom_instructions()
 
-@router.post("/custom")
+@router.post("/custom", dependencies=[Depends(require_operator)])
 async def update_custom_instructions(instructions: CustomInstructions):
     data = {
         "generation": instructions.generation,
@@ -284,7 +285,7 @@ async def observability_page():
                 if (resp.ok) {
                     status.textContent = "Saved!";
                     status.className = "status show success";
-                } else throw new Error("Save failed");
+                } else throw new Error(resp.status === 401 || resp.status === 403 ? "only the operator can change these" : "Save failed");
             } catch (e) {
                 status.textContent = "Error: " + e.message;
                 status.className = "status show error";

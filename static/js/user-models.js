@@ -30,6 +30,13 @@ const UserModels = {
             variables: model.variables || [],
             connectors: model.connectors || [],
             tables: model.tables || [],
+            dimensions: model.dimensions || [],
+            modules: model.modules || [],
+            module_definitions: model.module_definitions || {},
+            macros: model.macros || [],
+            source_document: model.source_document || null,
+            data_links: model.data_links || [],
+            complete: true,
             time_settings: model.time_settings || { start: 0, end: 100, dt: 0.25 },
             savedAt: new Date().toISOString()
         };
@@ -40,7 +47,11 @@ const UserModels = {
             models.push(savedModel);
         }
 
-        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(models));
+        try {
+            localStorage.setItem(this.STORAGE_KEY, JSON.stringify(models));
+        } catch (error) {
+            throw new Error('this browser has no room for the model. Use Export to keep a file.');
+        }
         return savedModel;
     },
 

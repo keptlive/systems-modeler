@@ -9,3 +9,9 @@ Back up the exact code and scoped web configuration before release. Compare mode
 The public deployment currently uses one application worker for ephemeral workspace memory. Sessions require HTTP/SSE, expire after one idle hour or restart, and are never saved implicitly. Multiple workers need a shared ephemeral store design.
 
 See TESTING.md for checks, UI-QA.md for platform coverage limitations, MODEL-INVESTIGATION.md for unresolved definitions and AGENT-WORKSPACES.md for the page protocol.
+
+## Operator token
+
+Creating, updating or deleting a library model, and `POST /llm/custom`, need `Authorization: Bearer <token>`. Set the token as `SYSTEMS_MODELER_WRITE_TOKEN`, at least 32 characters, in the service's environment. A wrong or missing token gets 401. With no token set, or a shorter one, all these requests get 403.
+
+The website needs no token: visitors' models are saved in their own browser, and imports return a model without saving it.

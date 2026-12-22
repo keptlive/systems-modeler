@@ -42,7 +42,7 @@ Simlin remains faster on every workload measured in the [engine comparison](docs
 
 ## API and MCP
 
-- **REST:** model catalog and CRUD under `/api/models`, MDL import at `/api/models/import/mdl`, and `/api/simulate`, `/api/validate`, `/api/compile`, `/api/units`, `/api/feedback`, `/api/analyze` and `/api/analyze/statistics`.
+- **REST:** model catalog under `/api/models` (changing the server's library needs the [operator token](docs/OPERATIONS.md#operator-token)), MDL import at `/api/models/import/mdl`, and `/api/simulate`, `/api/validate`, `/api/compile`, `/api/units`, `/api/feedback`, `/api/analyze` and `/api/analyze/statistics`.
 - **Hosted MCP:** connect an HTTP-capable client to `https://stockandflow.live/mcp/`. Legacy SSE is at `/mcp/sse`, and `/mcp/info` lists transports.
 - **Local MCP (stdio):** `.venv/bin/python -m app.mcp_server` from the repository directory.
 - **Tools:** `list_models`, `get_model`, `validate_model`, `simulate_model`, `compare_scenarios`, `analyze_model`, `export_model_xmile`, `generate_model_from_description` and `modify_existing_model`, plus [native engine tools](docs/NATIVE-ENGINE-MCP.md).
