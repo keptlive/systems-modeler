@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 from app.main import app
+from tests.library_auth import AUTH, save
 from app.storage import models as storage
 from app.core.model import Model, LookupTable, TimeSettings, Variable
 from app.core.xmile_generator import generate_xmile
@@ -12,10 +13,10 @@ def test_mdl_import_retains_original_and_caveats_through_save_edit_reload(tmp_pa
     client = TestClient(app)
     response = client.post('/api/models/import/mdl', files={'file':('teacup.mdl', TEACUP.encode(), 'text/plain')})
     assert response.status_code == 200, response.text
-    model = response.json()
+    model = save(client, response).json()
     assert model['source_document']['text'] == TEACUP
     assert any(d['code']=='net_derivative_flow' for d in model['source_document']['diagnostics'])
-    updated = client.put('/api/models/'+model['id'], json={'name':'Edited cooling example'})
+    updated = client.put('/api/models/'+model['id'], json={'name':'Edited cooling example'}, headers=AUTH)
     assert updated.status_code == 200
     reloaded = client.get('/api/models/'+model['id']).json()
     assert reloaded['source_document'] == model['source_document']

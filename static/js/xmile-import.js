@@ -25,7 +25,7 @@
         try {
             let response;
             if (file.name.toLowerCase().endsWith('.json')) {
-                response = await fetch('/api/models', {method:'POST',headers:{'Content-Type':'application/json'},body:await file.text()});
+                response = await fetch('/api/models/import/json', {method:'POST',headers:{'Content-Type':'application/json'},body:await file.text()});
             } else {
                 const formData = new FormData();
                 formData.append('file', file);
@@ -53,12 +53,18 @@
             }
             
             // Update model list
-            UserModels.save(model);
-            UserModels.populateDropdown();
-            if(model.source_document?.diagnostics?.length) App.showToast('Imported with notes: '+model.source_document.diagnostics.map(d=>d.message).join(' '),'info');
+            let unsaved = '';
+            try {
+                UserModels.save(model);
+                UserModels.populateDropdown();
+            } catch (error) {
+                unsaved = 'Imported, but not saved: ' + error.message;
+            }
+            const notes = model.source_document?.diagnostics?.length ? 'Imported with notes: ' + model.source_document.diagnostics.map(d => d.message).join(' ') : '';
+            if (unsaved || notes) App.showToast([unsaved, notes].filter(Boolean).join(' '), unsaved ? 'error' : 'info');
             
             if (modeIndicator) {
-                modeIndicator.textContent = 'Model imported successfully!';
+                modeIndicator.textContent = unsaved ? 'Model imported, not saved' : 'Model imported successfully!';
                 setTimeout(() => modeIndicator.classList.remove('visible'), 2000);
             }
             

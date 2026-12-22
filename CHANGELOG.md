@@ -2,6 +2,11 @@
 
 Newest first. Detailed release evidence is listed in the [documentation index](docs/README.md#releases).
 
+## Unreleased
+
+- The server's model library changes only with an operator token; before, anyone could create, update or delete its models. See docs/OPERATIONS.md.
+- The editor saves models in the visitor's browser. Imports return a model without saving it on the server.
+
 ## 1.10.0 — Mobile workspace and personal OpenRouter
 
 - Compact phone navigation with preserved document actions, separate Run controls, responsive result sheets and tablet/landscape reflow.

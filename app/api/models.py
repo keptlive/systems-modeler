@@ -1,12 +1,14 @@
 """
 REST API endpoints for model CRUD operations.
 """
-from fastapi import APIRouter, HTTPException, UploadFile, File, Query, Path, Response
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, Path, Response
 from typing import Annotated
 from app.core.model import Model, ModelUpdate, ModelCreate
 from app.storage import models as storage
+from app.write_guard import require_operator
 
 router = APIRouter()
+OPERATOR = [Depends(require_operator)]
 ModelId = Annotated[str, Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")]
 
 
@@ -24,9 +26,23 @@ def catalog(search: str = "", category: str = "", offset: int = Query(0, ge=0),
     return {"total": len(rows), "offset": offset, "models": rows[offset:offset + limit]}
 
 
-@router.post("", response_model=Model)
+def unsaved(model_data):
+    """The model as a visitor's own copy: a fresh ID, connectors filled in, nothing stored."""
+    from datetime import datetime, timezone
+    from uuid import uuid4
+    from app.core.model import generate_connectors_from_equations
+    now = datetime.now(timezone.utc)
+    fields = model_data.model_dump(exclude={"id", "created_at", "updated_at"})
+    model = Model(**fields, id=str(uuid4()), created_at=now, updated_at=now)
+    connectors = generate_connectors_from_equations(model)
+    if len(connectors) > len(model.connectors):
+        model.connectors = connectors
+    return model
+
+
+@router.post("", response_model=Model, dependencies=OPERATOR)
 def create_model(model_data: ModelCreate):
-    """Create a new model."""
+    """Add a model to the server library. Needs the operator's token."""
     return storage.create_model(model_data)
 
 
@@ -76,9 +92,9 @@ def get_model(model_id: ModelId, response: Response):
     raise HTTPException(status_code=404, detail="Model not found")
 
 
-@router.put("/{model_id}", response_model=Model)
+@router.put("/{model_id}", response_model=Model, dependencies=OPERATOR)
 def update_model(model_id: ModelId, update_data: ModelUpdate):
-    """Update an existing model."""
+    """Update a library model. Needs the operator's token."""
     # Convert dict to ModelUpdate to get proper Pydantic handling
     model = storage.update_model(model_id, update_data)
     if not model:
@@ -86,17 +102,23 @@ def update_model(model_id: ModelId, update_data: ModelUpdate):
     return model
 
 
-@router.delete("/{model_id}")
+@router.delete("/{model_id}", dependencies=OPERATOR)
 def delete_model(model_id: ModelId):
-    """Delete a model."""
+    """Delete a library model. Needs the operator's token."""
     if not storage.delete_model(model_id):
         raise HTTPException(status_code=404, detail="Model not found")
     return {"status": "deleted", "id": model_id}
 
 
+@router.post("/import/json", response_model=Model)
+def import_json(model_data: ModelCreate):
+    """Check a JSON model and return it as an unsaved copy."""
+    return unsaved(model_data)
+
+
 @router.post("/import/xmile", response_model=Model)
 async def import_xmile(file: UploadFile = File(...)):
-    """Import a model from XMILE file."""
+    """Read an XMILE file and return the model; nothing is saved."""
     try:
         content = await file.read(2 * 1024 * 1024 + 1)
         if len(content) > 2 * 1024 * 1024:
@@ -106,9 +128,7 @@ async def import_xmile(file: UploadFile = File(...)):
         from app.core.xmile_parser import parse_xmile
         model = parse_xmile(xml_content)
         
-        # Save the imported model
-        saved_model = storage.create_model(model)
-        return saved_model
+        return unsaved(model)
     except HTTPException:
         raise
     except Exception as e:
@@ -117,7 +137,7 @@ async def import_xmile(file: UploadFile = File(...)):
 
 @router.post("/import/mdl", response_model=Model)
 async def import_mdl(file: UploadFile = File(...)):
-    """Import the supported native MDL subset, retaining exact source and caveats."""
+    """Import the supported native MDL subset, retaining exact source and caveats; nothing is saved."""
     from app.core.mdl_parser import parse_mdl, MDLImportError
     try:
         content = await file.read(2 * 1024 * 1024 + 1)
@@ -127,7 +147,7 @@ async def import_mdl(file: UploadFile = File(...)):
         parsed = parse_mdl(source)
         model = Model(**{**parsed["model"], "source_document": {
             "format": "vensim_mdl", "text": source, "diagnostics": parsed["diagnostics"]}})
-        return storage.create_model(model)
+        return unsaved(model)
     except HTTPException:
         raise
     except (MDLImportError, ValueError, UnicodeError) as exc:

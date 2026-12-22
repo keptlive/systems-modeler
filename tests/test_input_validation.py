@@ -2,6 +2,7 @@
 from fastapi.testclient import TestClient
 from contextlib import nullcontext
 from app.main import app
+from tests.library_auth import AUTH
 from app.core.model import Model
 from app.core.validation import inspect_inputs
 from app.storage import models as storage
@@ -28,7 +29,7 @@ def test_zero_initial_values_and_units_are_review_flags_not_invented_fixes():
 def test_provenance_survives_api_create_update_get(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "MODELS_DIR", str(tmp_path))
     # REST-only test: the SDK's HTTP manager lifespan is one-shot per app process.
-    with nullcontext(TestClient(app)) as client:
+    with nullcontext(TestClient(app, headers=AUTH)) as client:
         response = client.post("/api/models", json={"name": "Source test", "source": "https://example.org/record",
                                "reference": "Original paper", "variables": [{"name": "Rate", "equation": "1", "units": "people/year"}]})
         assert response.status_code == 200
@@ -76,7 +77,7 @@ def test_nonfinite_numeric_input_is_rejected_without_writing(tmp_path, monkeypat
     monkeypatch.setattr(storage, "MODELS_DIR", str(tmp_path))
     client = TestClient(app)
     response = client.post('/api/models', content='{"stocks":[{"name":"X","initial_value":1e309}]}',
-                           headers={"Content-Type": "application/json"})
+                           headers={**AUTH, "Content-Type": "application/json"})
     assert response.status_code == 422
     assert not list(tmp_path.iterdir())
 

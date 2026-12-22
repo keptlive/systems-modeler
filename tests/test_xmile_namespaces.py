@@ -78,12 +78,12 @@ def test_real_upload_errors_never_save(monkeypatch,source):
     assert r.status_code==400 and "Unsupported XMILE namespace" in r.json()["detail"]
     assert "<v:" in source
 
-def test_valid_upload_still_returns_model_and_saves_once(monkeypatch):
+def test_valid_upload_returns_model_and_saves_nothing(monkeypatch):
     saved=[]
     def save(m):saved.append(m);return m
     monkeypatch.setattr(storage,"create_model",save)
     r=TestClient(app).post("/api/models/import/xmile",files={"file":("ok.xmile",document(),"application/xml")})
-    assert r.status_code==200 and len(saved)==1 and r.json()["stocks"][0]["name"]=="X"
+    assert r.status_code==200 and saved==[] and r.json()["stocks"][0]["name"]=="X"
 
 def test_direct_input_and_traversal_budgets():
     with pytest.raises(ValueError,match="2 MiB"):parse_xmile(" "*2097153)

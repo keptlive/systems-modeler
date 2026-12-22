@@ -71,7 +71,7 @@ def test_actual_import_api_in_memory_only(monkeypatch,first,second):
     with TestClient(app) as client:
         response=client.post("/api/models/import/xmile",files={"file":("review.xmile",xml,"application/xml")})
     assert response.status_code==200,response.text
-    assert len(calls)==1
+    assert calls==[]
     verify(Model.model_validate(response.json()),first,second)
 
 @pytest.mark.parametrize("first,second",PAIRS)
